@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClientePro - Gestão IPTV & Rastreamento</title>
+    <style>
+        :root {
+            --bg-body: #f4f4f9;
+            --card-bg: #ffffff;
+            --iptu-blue: #007bff;
+            --track-orange: #fd7e14;
+            --text-dark: #333;
+            --text-light: #666;
+            --success: #28a745;
+            --warning: #ffc107;
+            --danger: #dc3545;
+            --border-radius: 12px;
+            --shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; }
+
+        body { background-color: var(--bg-body); color: var(--text-dark); padding-bottom: 80px; }
+
+        header { background: #000; color: #fff; padding: 20px; text-align: center; position: sticky; top: 0; z-index: 100; box-shadow: var(--shadow); }
+
+        /* Dashboard */
+        .dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 15px; background: #fff; margin-bottom: 10px; }
+        .stat-card { background: #f8f9fa; padding: 15px; border-radius: var(--border-radius); border-left: 5px solid #000; }
+        .stat-card.blue { border-color: var(--iptu-blue); }
+        .stat-card.orange { border-color: var(--track-orange); }
+        .stat-card h3 { font-size: 0.8rem; text-transform: uppercase; color: var(--text-light); }
+        .stat-card p { font-size: 1.2rem; font-weight: bold; margin-top: 5px; }
+
+        /* Busca e Filtros */
+        .search-container { padding: 10px 15px; }
+        input[type="text"], input[type="number"], input[type="date"], select {
+            width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: var(--border-radius); font-size: 1rem;
+        }
+
+        /* Tabs */
+        .tabs { display: flex; justify-content: space-around; background: #fff; padding: 10px 0; border-bottom: 1px solid #ddd; }
+        .tab-btn { border: none; background: none; font-weight: bold; color: var(--text-light); padding: 10px; cursor: pointer; border-bottom: 3px solid transparent; }
+        .tab-btn.active-iptv { color: var(--iptu-blue); border-bottom-color: var(--iptu-blue); }
+        .tab-btn.active-track { color: var(--track-orange); border-bottom-color: var(--track-orange); }
+
+        /* Lista de Clientes */
+        .client-list { padding: 15px; display: grid; gap: 15px; }
+        .client-card { 
+            background: var(--card-bg); padding: 15px; border-radius: var(--border-radius); 
+            box-shadow: var(--shadow); position: relative; overflow: hidden;
+        }
+        .client-card.type-iptv { border-left: 8px solid var(--iptu-blue); }
+        .client-card.type-track { border-left: 8px solid var(--track-orange); }
+        
+        .status-badge { position: absolute; top: 15px; right: 15px; font-size: 0.8rem; font-weight: bold; padding: 4px 8px; border-radius: 20px; }
+        .status-pago { background: #e6f4ea; color: var(--success); }
+        .status-pendente { background: #fff4e5; color: #b7791f; }
+        .status-atrasado { background: #fdecea; color: var(--danger); }
+        .status-alerta { background: var(--warning); color: #000; animation: pulse 1.5s infinite; }
+
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+
+        .client-info h4 { font-size: 1.1rem; margin-bottom: 5px; }
+        .client-info p { font-size: 0.9rem; color: var(--text-light); margin: 2px 0; }
+
+        .actions { margin-top: 15px; display: flex; gap: 8px; }
+        .btn { border: none; padding: 10px; border-radius: 8px; cursor: pointer; font-weight: bold; flex: 1; text-align: center; text-decoration: none; font-size: 0.85rem; }
+        .btn-pay { background: var(--success); color: #fff; }
+        .btn-edit { background: #eee; color: #333; }
+        .btn-del { background: #fdecea; color: var(--danger); }
+        .btn-add { background: #000; color: #fff; width: 60px; height: 60px; border-radius: 50%; position: fixed; bottom: 20px; right: 20px; font-size: 24px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); z-index: 200; }
+
+        /* Modal */
+        .modal { display: none; position: fixed; top:0; left:0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 300; justify-content: center; align-items: center; padding: 20px; }
+        .modal-content { background: #fff; padding: 20px; border-radius: var(--border-radius); width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
+        
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>ClientePro</h1>
+</header>
+
+<section class="dashboard">
+    <div class="stat-card blue">
+        <h3>IPTV Recebido</h3>
+        <p id="dash-iptv-pago">R$ 0,00</p>
+        <small style="color:var(--text-light)">A receber: <span id="dash-iptv-pendente">R$ 0,00</span></small>
+    </div>
+    <div class="stat-card orange">
+        <h3>Rastreamento</h3>
+        <p id="dash-track-pago">R$ 0,00</p>
+        <small style="color:var(--text-light)">A receber: <span id="dash-track-pendente">R$ 0,00</span></small>
+    </div>
+</section>
+
+<div class="search-container">
+    <input type="text" id="searchInput" placeholder="🔍 Pesquisar por nome..." onkeyup="filterClients()">
+</div>
+
+<div class="tabs">
+    <button class="tab-btn active-iptv" id="tabIptv" onclick="switchTab('iptv')">IPTV</button>
+    <button class="tab-btn" id="tabTrack" onclick="switchTab('track')">RASTREAMENTO</button>
+</div>
+
+<div id="clientList" class="client-list">
+    </div>
+
+<button class="btn-add" onclick="openModal()">+</button>
+
+<div id="clientModal" class="modal">
+    <div class="modal-content">
+        <h2 id="modalTitle">Novo Cliente</h2>
+        <input type="hidden" id="editIndex">
+        <input type="text" id="cNome" placeholder="Nome Completo" required>
+        <input type="text" id="cTelefone" placeholder="Telefone (WhatsApp)" required>
+        <select id="cTipo">
+            <option value="iptv">IPTV (Azul)</option>
+            <option value="track">Rastreamento (Laranja)</option>
+        </select>
+        <input type="number" id="cValor" placeholder="Valor Mensalidade (R$)" required>
+        <input type="number" id="cVencimento" placeholder="Dia do Vencimento (1-31)" min="1" max="31" required>
+        
+        <div style="display:flex; gap:10px; margin-top:15px;">
+            <button class="btn btn-edit" onclick="closeModal()" style="flex:1">Cancelar</button>
+            <button class="btn btn-pay" onclick="saveClient()" style="flex:2">Salvar Cliente</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let clients = JSON.parse(localStorage.getItem('clientePro_db')) || [];
+    let currentTab = 'iptv';
+
+    // Inicialização
+    window.onload = () => {
+        checkMonthlyReset();
+        render();
+    };
+
+    function saveToStorage() {
+        localStorage.setItem('clientePro_db', JSON.stringify(clients));
+        render();
+    }
+
+    // Reset Mensal Automático
+    function checkMonthlyReset() {
+        const lastReset = localStorage.getItem('last_reset_month');
+        const now = new Date();
+        const currentMonthYear = `${now.getMonth()}-${now.getFullYear()}`;
+
+        if (lastReset !== currentMonthYear) {
+            clients.forEach(c => {
+                c.pago = false; // Reseta para pendente ao virar o mês
+            });
+            localStorage.setItem('last_reset_month', currentMonthYear);
+            saveToStorage();
+        }
+    }
+
+    function openModal(index = null) {
+        const modal = document.getElementById('clientModal');
+        modal.style.display = 'flex';
+        
+        if (index !== null) {
+            const c = clients[index];
+            document.getElementById('modalTitle').innerText = "Editar Cliente";
+            document.getElementById('editIndex').value = index;
+            document.getElementById('cNome').value = c.nome;
+            document.getElementById('cTelefone').value = c.telefone;
+            document.getElementById('cTipo').value = c.tipo;
+            document.getElementById('cValor').value = c.valor;
+            document.getElementById('cVencimento').value = c.vencimento;
+        } else {
+            document.getElementById('modalTitle').innerText = "Novo Cliente";
+            document.getElementById('editIndex').value = "";
+            document.getElementById('cNome').value = "";
+            document.getElementById('cTelefone').value = "";
+            document.getElementById('cValor').value = "";
+            document.getElementById('cVencimento').value = "";
+        }
+    }
+
+    function closeModal() {
+        document.getElementById('clientModal').style.display = 'none';
+    }
+
+    function saveClient() {
+        const nome = document.getElementById('cNome').value;
+        const index = document.getElementById('editIndex').value;
+        
+        const clientData = {
+            nome: nome,
+            telefone: document.getElementById('cTelefone').value,
+            tipo: document.getElementById('cTipo').value,
+            valor: parseFloat(document.getElementById('cValor').value),
+            vencimento: parseInt(document.getElementById('cVencimento').value),
+            pago: index !== "" ? clients[index].pago : false
+        };
+
+        if (index !== "") {
+            clients[index] = clientData;
+        } else {
+            clients.push(clientData);
+        }
+
+        saveToStorage();
+        closeModal();
+    }
+
+    function togglePago(index) {
+        clients[index].pago = !clients[index].pago;
+        saveToStorage();
+    }
+
+    function deleteClient(index) {
+        if (confirm("Deseja realmente excluir este cliente?")) {
+            clients.splice(index, 1);
+            saveToStorage();
+        }
+    }
+
+    function switchTab(type) {
+        currentTab = type;
+        document.getElementById('tabIptv').classList.toggle('active-iptv', type === 'iptv');
+        document.getElementById('tabTrack').classList.toggle('active-track', type === 'track');
+        render();
+    }
+
+    function getStatus(c) {
+        if (c.pago) return { label: '✅ Pago', class: 'status-pago' };
+        
+        const now = new Date();
+        const diaHoje = now.getDate();
+        const diaVenc = c.vencimento;
+
+        if (diaHoje > diaVenc) return { label: '🔴 Atrasado', class: 'status-atrasado' };
+        if (diaVenc - diaHoje <= 2 && diaVenc - diaHoje >= 0) return { label: '⚠️ Vence em breve', class: 'status-alerta' };
+        
+        return { label: '🕒 Pendente', class: 'status-pendente' };
+    }
+
+    function render() {
+        const listElement = document.getElementById('clientList');
+        const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+        listElement.innerHTML = '';
+
+        let iptrvPago = 0, iptvPend = 0, trackPago = 0, trackPend = 0;
+
+        clients.forEach((c, index) => {
+            // Cálculos Financeiros
+            if (c.tipo === 'iptv') {
+                c.pago ? iptrvPago += c.valor : iptvPend += c.valor;
+            } else {
+                c.pago ? trackPago += c.valor : trackPend += c.valor;
+            }
+
+            // Filtro por Tab e Busca
+            if (c.tipo !== currentTab) return;
+            if (searchTerm && !c.nome.toLowerCase().includes(searchTerm)) return;
+
+            const status = getStatus(c);
+            const diasRestantes = c.vencimento - (new Date().getDate());
+
+            const card = document.createElement('div');
+            card.className = `client-card type-${c.tipo}`;
+            card.innerHTML = `
+                <span class="status-badge ${status.class}">${status.label}</span>
+                <div class="client-info">
+                    <h4>${c.nome}</h4>
+                    <p>📱 ${c.telefone}</p>
+                    <p>💰 R$ ${c.valor.toFixed(2)} | Dia: ${c.vencimento}</p>
+                    <p>⏳ ${c.pago ? 'Mês atual quitado' : (diasRestantes < 0 ? 'Vencido há ' + Math.abs(diasRestantes) + ' dias' : 'Faltam ' + diasRestantes + ' dias')}</p>
+                </div>
+                <div class="actions">
+                    <button class="btn btn-pay" onclick="togglePago(${index})">${c.pago ? 'Desmarcar' : 'Marcar Pago'}</button>
+                    <button class="btn btn-edit" onclick="openModal(${index})">✏️</button>
+                    <button class="btn btn-del" onclick="deleteClient(${index})">🗑️</button>
+                </div>
+            `;
+            listElement.appendChild(card);
+        });
+
+        // Atualizar Dashboard
+        document.getElementById('dash-iptv-pago').innerText = `R$ ${iptrvPago.toFixed(2)}`;
+        document.getElementById('dash-iptv-pendente').innerText = `R$ ${iptvPend.toFixed(2)}`;
+        document.getElementById('dash-track-pago').innerText = `R$ ${trackPago.toFixed(2)}`;
+        document.getElementById('dash-track-pendente').innerText = `R$ ${trackPend.toFixed(2)}`;
+    }
+
+    function filterClients() {
+        render();
+    }
+</script>
+
+</body>
+</html>
